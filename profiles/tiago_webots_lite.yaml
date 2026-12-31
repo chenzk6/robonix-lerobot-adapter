@@ -1,0 +1,37 @@
+# Tiago lite in the Robonix Webots example (chassis + head camera; no arm/gripper).
+# One profile per embodiment: this file is the only thing tying a body to LeRobot.
+profile_version: 1
+embodiment: tiago_webots_lite
+description: PAL Tiago lite (Webots sim, Robonix examples/webots) - mobile base + head RGB camera.
+
+transport:
+  ros2:
+    backend: docker_exec
+    container: robonix_tiago_sim
+    setup: /opt/ros/humble/setup.bash
+
+components:
+  chassis:
+    provider: tiago_chassis
+    odom_contract: robonix/primitive/chassis/odom
+    twist_in_contract: robonix/primitive/chassis/twist_in
+    odom_msg_type: nav_msgs/Odometry
+    twist_msg_type: geometry_msgs/Twist
+    odom_qos: reliable
+    twist_qos: reliable
+    limits:
+      max_linear_vel: 0.4
+      max_linear_y_vel: 0.0
+      max_angular_vel: 0.8
+
+cameras:
+  head:
+    provider: tiago_camera
+    contract: robonix/primitive/camera/rgb
+    msg_type: sensor_msgs/Image
+    qos: best_effort
+    fps: 15
+    width: 640
+    height: 480
+    # Webots on this host currently publishes ~1 Hz, so tolerate older frames.
+    max_frame_age_ms: 3000

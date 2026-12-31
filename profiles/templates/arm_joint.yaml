@@ -1,0 +1,21 @@
+# Template: joint-position arm (arm/joint_states + arm/joint_command).
+# Copy to profiles/<body>.yaml and replace provider/joint names with the values
+# from the provider's CAPABILITY.md / `rbnx caps -v`.
+profile_version: 1
+embodiment: arm_joint_example
+transport:
+  ros2:
+    backend: local_subprocess    # real robot host; for simulation use docker_exec + container
+    setup: /opt/ros/humble/setup.bash
+    # python: /usr/bin/python3.10   # interpreter that can `import rclpy`
+components:
+  arm:
+    provider: piper
+    action_mode: joint_position
+    unit: deg                    # provider joint unit; adapter converts to canonical rad
+    names: [joint1, joint2, joint3, joint4, joint5, joint6]
+    # limits are in CANONICAL units (rad) per joint; optional
+    limits: [[-2.62, 2.62], [-3.14, 3.14], [-3.14, 3.14], [-3.14, 3.14], [-3.14, 3.14], [-3.14, 3.14]]
+    max_relative_target: 0.05    # canonical rad per nominal control step (研A2)
+    control_freq: 20.0           # nominal control frequency (scales max_relative_target)
+    state_stale_s: 2.0

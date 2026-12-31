@@ -1,0 +1,15 @@
+# Template: parallel gripper (gripper/state topic_out + gripper/move rpc).
+# NOTE: gripper/move is an rpc contract, invoked via gRPC by the ROS2 bridge backend;
+# the gripper/state topic requires the gripper/GripperState ROS 2 message to exist in the bridge env;
+# MCP-only providers are not supported yet.
+profile_version: 1
+embodiment: gripper_example
+transport:
+  ros2:
+    backend: local_subprocess
+    setup: /opt/ros/humble/setup.bash
+components:
+  gripper:
+    provider: piper_gripper
+    range: [0.0, 0.07]           # opening width range (m) -> action normalized to [0, 1]
+    lerobot_key: gripper.pos

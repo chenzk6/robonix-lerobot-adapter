@@ -1,0 +1,12 @@
+# Template: IMU observation-only component (imu/imu, sensor_msgs/Imu).
+profile_version: 1
+embodiment: imu_example
+transport:
+  ros2:
+    backend: local_subprocess
+    setup: /opt/ros/humble/setup.bash
+components:
+  imu:
+    provider: imu0
+    prefix: imu                  # observation keys: imu.acc.*, imu.gyro.*, imu.quat.*
+    state_stale_s: 2.0

@@ -1,0 +1,17 @@
+# Template: Cartesian end-effector arm (arm/end_pose + arm/pos_command).
+# geometry_msgs/Pose (position xyz + orientation quaternion xyzw); the provider
+# defines the shared base frame. Pose has no header/timestamp.
+profile_version: 1
+embodiment: arm_end_pose_example
+transport:
+  ros2:
+    backend: local_subprocess
+    setup: /opt/ros/humble/setup.bash
+components:
+  arm:
+    provider: piper
+    action_mode: end_pose
+    pose_prefix: ee              # LeRobot keys: ee.x/y/z/qx/qy/qz/qw
+    pose_limits: {x: [-0.5, 0.5], y: [-0.5, 0.5], z: [0.0, 1.0]}  # workspace bounds (m), optional
+    max_relative_target: 0.05    # max position delta (m) per nominal control step
+    control_freq: 20.0

@@ -1,0 +1,13 @@
+# Template: quadruped base (quadruped/odom + quadruped/twist_in).
+# LeRobot action keys: x.vel, y.vel, theta.vel (m/s, m/s, rad/s).
+profile_version: 1
+embodiment: quadruped_example
+transport:
+  ros2:
+    backend: local_subprocess
+    setup: /opt/ros/humble/setup.bash
+components:
+  quadruped:
+    provider: lite3
+    limits: {max_linear_vel: 0.5, max_linear_y_vel: 0.0, max_angular_vel: 0.8}
+    state_stale_s: 2.0

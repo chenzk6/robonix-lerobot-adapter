@@ -1,0 +1,24 @@
+# Template: camera with RGB + optional depth stream + calibration metadata.
+profile_version: 1
+embodiment: camera_full_example
+transport:
+  ros2:
+    backend: local_subprocess
+    setup: /opt/ros/humble/setup.bash
+cameras:
+  head:
+    provider: front_camera
+    contract: robonix/primitive/camera/rgb
+    fps: 15
+    width: 640
+    height: 480
+    max_frame_age_ms: 1500
+    # optional: depth topic_out (sensor_msgs/Image: 32FC1 meters or 16UC1 mm)
+    depth_contract: robonix/primitive/camera/depth
+    depth_qos: best_effort
+    # optional calibration metadata (latched topics, read once at bind)
+    intrinsics_contract: robonix/primitive/camera/intrinsics
+    extrinsics_contract: robonix/primitive/camera/extrinsics
+    # optional rpc snapshot (gRPC-capable providers; MCP-only providers not yet supported)
+    # snapshot_contract: robonix/primitive/camera/snapshot
+    # depth_snapshot_contract: robonix/primitive/camera/depth_snapshot

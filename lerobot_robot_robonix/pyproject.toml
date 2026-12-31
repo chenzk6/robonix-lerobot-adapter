@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lerobot_robot_robonix"
+version = "0.1.0"
+description = "LeRobot robot plugin that adapts Robonix primitives via embodiment profiles"
+requires-python = ">=3.12"
+dependencies = ["pyyaml>=6"]
+
+[tool.setuptools.packages.find]
+include = ["lerobot_robot_robonix*"]
+
+[tool.setuptools.package-data]
+lerobot_robot_robonix = ["proto_gen/*.py", "ros2_bridge_script.py"]
