@@ -1,116 +1,145 @@
-# lerobot_plugins — Robonix × LeRobot 适配层（陈子坤）
+# lerobot_plugins — Robonix × LeRobot Adapter Layer
 
-本仓库是 Robonix 的**消费者**：通过 Atlas 发现并连接本体 primitive 的能力契约，
-把任意满足能力约定的 Robonix 本体适配成 LeRobot 的 `Robot` / `Camera`，使
-LeRobot 的 `record → dataset → train → eval → rollout` 工具链无需改核心代码即可复用。
-适配层与本体包之间只有一份 `profiles/<embodiment>.yaml`。
+This repository is a **consumer** of Robonix: it discovers and connects to the
+capability contracts exposed by robot primitives through Atlas, and adapts any
+Robonix embodiment that satisfies those contracts into LeRobot's `Robot` /
+`Camera` interfaces. As a result, LeRobot's `record → dataset → train → eval →
+rollout` toolchain can be reused without modifying LeRobot core code.
 
-## 目录
+The only artifact connecting the adapter to a specific robot body is one
+profile file: `profiles/<embodiment>.yaml`.
+
+## Repository Layout
 
 ```text
 lerobot_plugins/
-├── lerobot_robot_robonix/      # 机器人插件包（lerobot_robot_ 前缀 → LeRobot 自动发现）
+├── lerobot_robot_robonix/      # Robot plugin package (lerobot_robot_ prefix -> auto-discovered by LeRobot)
 │   └── lerobot_robot_robonix/
-│       ├── config_robonix.py   # RobonixRobotConfig（--robot.type=robonix）
-│       ├── robot.py            # RobonixRobot(Robot)：装配 + 生命周期 + 转发
-│       ├── profile.py          # profile schema/解析：components(chassis/quadruped/arm/gripper/imu) + cameras
-│       ├── atlas_client.py     # Atlas 发现/连接 + 研A1 契约校验（ContractMismatch）
-│       ├── transport/          # 传输层
-│       │   ├── base.py         # TransportBackend / SubscriptionHandle / PublicationHandle / RPC 抽象
-│       │   └── ros2_docker.py  # ROS2 docker-exec 桥实现（Atlas channel + JSON 行协议）
-│       ├── components/         # 通用组件层（每个原语族一个组件类）
-│       │   ├── base.py         # Component ABC、ScalarChannel 映射、单位换算/限幅/速率限制
+│       ├── config_robonix.py   # RobonixRobotConfig (--robot.type=robonix)
+│       ├── robot.py            # RobonixRobot(Robot): assembly + lifecycle + forwarding
+│       ├── profile.py          # Profile schema/parser: components (chassis/quadruped/arm/gripper/imu) + cameras
+│       ├── atlas_client.py     # Atlas discovery/connect + contract validation (ContractMismatch)
+│       ├── transport/          # Transport layer
+│       │   ├── base.py         # TransportBackend / SubscriptionHandle / PublicationHandle / RPC abstraction
+│       │   ├── ros2_docker.py  # ROS 2 bridge backend (docker_exec / local_subprocess)
+│       │   ├── grpc_rpc.py     # Direct gRPC caller for `rpc` contracts
+│       │   └── mcp_rpc.py      # Streamable-HTTP MCP caller for `rpc` contracts
+│       ├── components/         # Generic component layer (one component class per primitive family)
+│       │   ├── base.py         # Component ABC, ScalarChannel mapping, unit conversion/limits/rate limiting
 │       │   ├── registry.py     # COMPONENT_REGISTRY + build_components()
-│       │   ├── velocity.py     # BaseVelocityComponent（共享 odom + twist_in 实现）
-│       │   ├── chassis.py      # robonix/primitive/chassis   (odom + twist_in)
-│       │   ├── quadruped.py    # robonix/primitive/quadruped (odom + twist_in)
-│       │   ├── arm.py          # robonix/primitive/arm       (joint_states + joint_command)
-│       │   ├── gripper.py      # robonix/primitive/gripper   (state + move/open/stop rpc)
+│       │   ├── velocity.py     # BaseVelocityComponent (shared odom + twist_in implementation)
+│       │   ├── chassis.py      # robonix/primitive/chassis   (odom + twist_in + optional move rpc)
+│       │   ├── quadruped.py    # robonix/primitive/quadruped (odom + twist_in + move/posture rpc)
+│       │   ├── arm.py          # robonix/primitive/arm       (joint_states/joint_command or end_pose/pos_command)
+│       │   ├── gripper.py      # robonix/primitive/gripper   (state + move/open/stop/info rpc)
 │       │   ├── imu.py          # robonix/primitive/imu       (imu topic_out)
-│       │   └── camera.py       # robonix/primitive/camera    (CameraComponent: rgb 帧解码 + 时效检查)
-│       ├── teleoperators/      # 测试/兜底遥操作（ScriptedTeleop，正弦动作，--teleop.type=scripted）
-│       ├── ros2_bridge.py      # 父进程侧 ROS2 bridge 客户端（docker exec 或 local_subprocess + JSON 行协议）
-│       ├── ros2_bridge_script.py  # 在容器/本地 ROS-capable Python 中运行的 rclpy 桥接脚本
-│       └── proto_gen/          # 由 system/atlas/proto/atlas.proto 生成的 Atlas stub（与本 venv protobuf 匹配）
+│       │   ├── camera.py       # robonix/primitive/camera    (RGB/depth decoding, intrinsics/extrinsics, snapshot)
+│       │   └── execution.py    # Time-based rate limiter, action interpolator, stale-observation error
+│       ├── teleoperators/      # Test/fallback teleoperation (ScriptedTeleop, sinusoidal actions, --teleop.type=scripted)
+│       ├── ros2_bridge.py      # Parent-side ROS 2 bridge client (docker_exec or local_subprocess + JSON-lines protocol)
+│       ├── ros2_bridge_script.py  # rclpy bridge script running in the container / ROS-capable Python
+│       └── proto_gen/          # Generated Atlas and Robonix contract stubs (matching this venv's protobuf runtime)
 ├── profiles/
-│   ├── tiago_webots_lite.yaml  # 示例 profile：Webots Tiago lite（底盘 + 头部相机）
-│   └── templates/              # 各类组件 profile 模板（arm_joint/arm_end_pose/quadruped/imu/gripper）
+│   ├── tiago_webots_lite.yaml  # Example profile: Webots Tiago lite (chassis + head camera)
+│   └── templates/              # Profile templates for each component kind (arm_joint/arm_end_pose/quadruped/imu/gripper/camera_full)
 └── scripts/
-    ├── discover_profile.py       # 从实时 Atlas 目录生成 profile 骨架（研A1 自动适配入口）
-    ├── validate_profile.py       # profile 校验（可 --live 对照 Atlas 契约）
-    ├── smoke_test.py             # 对实时 Robonix 栈的冒烟测试
-    └── test_components_offline.py  # 通用组件层离线测试（假 TransportBackend，无需 Robonix）
+    ├── discover_profile.py       # Generate a profile skeleton from the live Atlas catalog (A1 auto-adaptation entry)
+    ├── validate_profile.py       # Validate a profile (optionally --live against Atlas contracts)
+    ├── smoke_test.py             # Smoke test against a live Robonix stack
+    └── test_components_offline.py  # Offline tests for the generic component layer (fake TransportBackend, no Robonix needed)
 ```
 
-## 为什么需要 ROS 2 bridge
+## Why a ROS 2 Bridge Is Needed
 
-LeRobot 跑在 Python 3.12 venv（`~/lerobot_test/.venv`）；ROS 2 Humble 和 Webots
-仿真容器里的 `rmw_zenoh` 图只有容器内 Python 3.10 能访问。因此适配层把
-`ros2_bridge_script.py` 通过 `docker exec -i` 注入容器运行，父进程通过 stdin/stdout
-的 JSON 行协议订阅/发布话题。将来若运行环境本身能在 Python 3.12 里 `import rclpy`，
-可替换为进程内实现而不用改 profile 与组件代码。
+LeRobot runs in a Python 3.12 virtual environment (`lerobot_venv`), while ROS 2
+Humble (and the `rmw_zenoh` graph inside the Webots simulation container) is
+only available to Python 3.10 inside the container. The adapter therefore
+injects `ros2_bridge_script.py` into the container via `docker exec -i` (the
+`docker_exec` backend), or runs it as a local subprocess with a ROS-capable
+Python interpreter (`local_subprocess` backend), and communicates with it over
+a JSON-lines protocol on stdin/stdout to subscribe to and publish topics.
 
-## 安装（editable，装进 LeRobot 的 venv）
+If a future environment can `import rclpy` directly from the LeRobot Python
+interpreter, an in-process backend can be added without changing any profile or
+component code. `rpc` contracts are called directly over gRPC or MCP from the
+parent process and do not go through the ROS 2 bridge.
+
+## Installation (Editable, into LeRobot's Virtual Environment)
 
 ```bash
-V=/home/lorry/lerobot_test/.venv
-UV=/home/lorry/.local/bin/uv
+V=/path/to/lerobot_venv
+UV=uv
 
+# Robonix Python client library
 VIRTUAL_ENV=$V $UV pip install --no-deps -e \
-  /home/lorry/.local/share/robonix-console/robonix/pylib/robonix-api
+  /path/to/robonix/pylib/robonix-api
+
+# This adapter plugin
 VIRTUAL_ENV=$V $UV pip install --no-deps -e \
-  /home/lorry/lerobot_plugins/lerobot_robot_robonix
+  /path/to/lerobot_plugins/lerobot_robot_robonix
 ```
 
-## 对当前 Tiago Webots 栈跑通
+## Running Against the Current Tiago Webots Stack
 
-前提：`rbnx boot` 栈在运行（`rbnx caps` 能看到 `tiago_chassis`、`tiago_camera`）。
+Prerequisite: the `rbnx boot` stack is running (`rbnx caps` shows
+`tiago_chassis` and `tiago_camera`).
 
 ```bash
-$V/bin/python /home/lorry/lerobot_plugins/scripts/smoke_test.py \
-  --profile /home/lorry/lerobot_plugins/profiles/tiago_webots_lite.yaml --pulse
+$V/bin/python /path/to/lerobot_plugins/scripts/smoke_test.py \
+  --profile /path/to/lerobot_plugins/profiles/tiago_webots_lite.yaml --pulse
 ```
 
-预期输出：features（`x.pos/y.pos/theta.pos/x.vel/y.vel/theta.vel` + `head: (480,640,3)`）、
-一帧头部图像存到 `/tmp/tiago_lite_head.jpg`、零速下发成功；
-加 `--pulse` 时前进约 0.15 m/s × 1s 后 odom 的 `x.pos` 增大。
+Expected output: the generated features (`x.pos/y.pos/theta.pos/x.vel/y.vel/theta.vel`
+plus `head: (480, 640, 3)`), one head camera frame saved to
+`/tmp/tiago_lite_head.jpg`, and a successful zero-velocity command. With
+`--pulse`, the robot drives forward at about 0.15 m/s for 1 s and `x.pos` in
+odometry increases.
 
-## 用 LeRobot 原生 CLI
+## Using the Native LeRobot CLI
 
 ```bash
-cd /home/lorry/lerobot_test/lerobot && source /home/lorry/lerobot_test/.venv/bin/activate
+cd /path/to/lerobot
+source /path/to/lerobot_venv/bin/activate
+
 lerobot-record --robot.type=robonix \
-  --robot.profile=/home/lorry/lerobot_plugins/profiles/tiago_webots_lite.yaml \
+  --robot.profile=/path/to/lerobot_plugins/profiles/tiago_webots_lite.yaml \
   --robot.id=tiago_lite \
   --dataset.repo_id=<you>/tiago_test --dataset.num_episodes=1 --dataset.fps=10 ...
 ```
 
-## 新增一个本体（只改 profile 的标准流程）
+## Adding a New Embodiment (Profile-Only Standard Workflow)
 
 ```text
-1. 本体在 Robonix 中启动（rbnx boot；rbnx caps 能看到 primitives）
-2. 自动发现骨架：
+1. Start the robot body in Robonix (rbnx boot; rbnx caps shows its primitives).
+2. Generate a profile skeleton from the live Atlas catalog:
    python scripts/discover_profile.py --embodiment <body> \
-       --backend docker_exec --container <容器名> --out profiles/<body>.yaml
-   # 或 --backend local_subprocess（真机本机 ROS2，--python /usr/bin/python3.10）
-3. 编辑 profile 的 TODO 项（参考 profiles/templates/ 与提供方 CAPABILITY.md）：
-   关节名/单位/限位、相机名与分辨率、速度限幅、pose_limits 等
-4. 校验（离线 schema + features，--live 对照实时 Atlas 契约）：
+       --backend docker_exec --container <container_name> --out profiles/<body>.yaml
+   # Or --backend local_subprocess (native ROS 2 on a real robot, --python /usr/bin/python3.10)
+3. Edit the TODO items in the profile (see profiles/templates/ and the provider's CAPABILITY.md):
+   joint names/units/limits, camera names and resolution, velocity limits, pose_limits, etc.
+4. Validate (offline schema + features; --live checks contracts against the live Atlas):
    python scripts/validate_profile.py --profile profiles/<body>.yaml --live
-5. 运行（命令与本体无关，只换 profile 路径）：
+5. Run (commands are body-agnostic; only the profile path changes):
    python scripts/smoke_test.py --profile profiles/<body>.yaml
    lerobot-record --robot.type=robonix --robot.profile=profiles/<body>.yaml \
-     --teleop.type=scripted ... --dataset.fps=<按本体控制频率>
+     --teleop.type=scripted ... --dataset.fps=<body control rate>
    lerobot-train --dataset.repo_id=... --policy.type=act --policy.push_to_hub=false ...
 ```
 
-要点：
-- 数据集元数据会自动记录 `robot_type = robonix.<embodiment>`；`record_sent_action=True`
-  使数据集 action 为实际下发值（限幅/速率限制后）。
-- `transport.ros2.backend`：
-  - `docker_exec` + `container`：仿真/容器内 ROS2（当前 Webots 环境）
-  - `local_subprocess` + `setup` + `python`：真机本机 ROS2（桥脚本用能 import rclpy 的
-    解释器本地子进程运行，不需要 Docker/WSL）
-- `connect()` 时 `check_profile_contracts()` 逐项对照 Atlas：缺 provider/契约/传输不匹配
-  会抛 `ContractMismatch` 并列出所有问题（研 A1：显式拒绝，不静默适配）。
-- 通过后 `lerobot-record / train / rollout` 零代码改动复用。
+Key points:
+
+- Dataset metadata automatically records `robot_type = robonix.<embodiment>`;
+  `record_sent_action=True` makes the dataset `action` column store the values
+  actually dispatched (after clipping/rate limiting).
+- `transport.ros2.backend`:
+  - `docker_exec` + `container`: ROS 2 inside a simulation/container environment
+    (the current Webots setup)
+  - `local_subprocess` + `setup` + `python`: native ROS 2 on a real robot (the
+    bridge script runs as a local subprocess using a Python interpreter that
+    can import `rclpy`; Docker/WSL is not required)
+- During `connect()`, `check_profile_contracts()` checks every requirement
+  against Atlas: a missing provider, missing contract, or unsupported transport
+  raises `ContractMismatch` listing all problems (explicit refusal instead of
+  silent adaptation).
+- Once the profile passes, `lerobot-record / train / rollout` can be reused with
+  zero code changes.
